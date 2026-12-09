@@ -114,7 +114,7 @@ function parseStremioId(id) {
 // Try multiple possible URL patterns for the site
 const CATALOG_PATHS = {
   movie: ['movies', 'movie', 'films', 'film'],
-  series: ['tv-series', 'series', 'tv', 'shows'],
+  series: ['serie', 'series', 'tv-series', 'tv', 'shows'],
 };
 
 async function tryFetchCatalog(type, genre = '', page = 1) {
