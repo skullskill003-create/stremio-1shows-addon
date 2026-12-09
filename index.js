@@ -63,12 +63,14 @@ const manifest = {
       id: '1shows-movies',
       name: '1Shows Movies',
       extra: [{ name: 'genre', isRequired: false, options: [] }],
+      search: true,
     },
     {
       type: 'series',
       id: '1shows-series',
       name: '1Shows Series',
       extra: [{ name: 'genre', isRequired: false, options: [] }],
+      search: true,
     },
   ],
   resources: ['catalog', 'meta', 'stream'],
@@ -373,7 +375,7 @@ async function scrapeStreams(type, slug) {
                 title: name,
                 url: server.link,
                 behaviorHints: {
-                  notWebReady: false, // These are embed URLs that can play in Stremio
+                  notWebReady: true, // iframe embeds need to load in Stremio web player
                 },
                 subtitles: server.sub_info ? [{
                   url: server.sub_info,
