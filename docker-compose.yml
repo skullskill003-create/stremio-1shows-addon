@@ -1,0 +1,40 @@
+version: '3.8'
+
+services:
+  stremio-1shows-addon:
+    build: .
+    container_name: stremio-1shows-addon
+    ports:
+      - "7000:7000"
+    environment:
+      - PORT=7000
+      - NODE_ENV=production
+      - CACHE_TTL=300000
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:7000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+# Optional: Run behind a reverse proxy (nginx) for SSL
+# Uncomment and configure for production use with HTTPS
+#
+#  nginx:
+#    image: nginx:alpine
+#    container_name: stremio-1shows-nginx
+#    ports:
+#      - "80:80"
+#      - "443:443"
+#    volumes:
+#      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+#      - ./ssl:/etc/nginx/ssl:ro
+#    depends_on:
+#      - stremio-1shows-addon
+#    restart: unless-stopped

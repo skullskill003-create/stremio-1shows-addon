@@ -1,0 +1,19 @@
+{
+  "name": "stremio-1shows-addon",
+  "version": "1.0.0",
+  "description": "Stremio addon for 1shows.watch - Movies and TV Series",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "axios": "^1.6.2",
+    "cheerio": "^1.0.0-rc.12",
+    "cors": "^2.8.5"
+  },
+  "keywords": ["stremio", "addon", "1shows", "movies", "series"],
+  "license": "MIT"
+}
