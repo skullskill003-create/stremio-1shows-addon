@@ -346,40 +346,47 @@ async function scrapeStreams(type, slug) {
                 $('[data-token]').first().attr('data-token') ||
                 '';
 
-  // If token found, fetch servers via AJAX
+  // If token found, fetch servers via AJAX (try both players and players_show)
   if (token) {
-    try {
-      const ajaxUrl = `${BASE_URL}/ajax/ajax.php`;
-      const response = await axios.post(ajaxUrl, new URLSearchParams({ players: token }), {
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': USER_AGENT,
-          'X-Requested-With': 'XMLHttpRequest',
-          'Referer': finalUrl,
-        },
-        timeout: 10000,
-      });
+    const tryParams = type === 'series' ? ['players_show', 'players'] : ['players', 'players_show'];
 
-      const servers = Array.isArray(response.data) ? response.data : (response.data ? [response.data] : []);
+    for (const param of tryParams) {
+      try {
+        const ajaxUrl = `${BASE_URL}/ajax/ajax.php`;
+        const response = await axios.post(ajaxUrl, new URLSearchParams({ [param]: token }), {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': USER_AGENT,
+            'X-Requested-With': 'XMLHttpRequest',
+            'Referer': finalUrl,
+          },
+          timeout: 10000,
+        });
 
-      servers.forEach((server, idx) => {
-        if (server.link) {
-          const name = server.name || `Server ${idx + 1}`;
-          streams.push({
-            title: name,
-            url: server.link,
-            behaviorHints: {
-              notWebReady: false, // These are embed URLs that can play in Stremio
-            },
-            subtitles: server.sub_info ? [{
-              url: server.sub_info,
-              lang: 'en',
-            }] : undefined,
+        const servers = Array.isArray(response.data) ? response.data : (response.data ? [response.data] : []);
+
+        if (servers.length > 0) {
+          servers.forEach((server, idx) => {
+            if (server.link) {
+              const name = server.name || `Server ${idx + 1}`;
+              streams.push({
+                title: name,
+                url: server.link,
+                behaviorHints: {
+                  notWebReady: false, // These are embed URLs that can play in Stremio
+                },
+                subtitles: server.sub_info ? [{
+                  url: server.sub_info,
+                  lang: 'en',
+                }] : undefined,
+              });
+            }
           });
+          break; // Success, don't try other params
         }
-      });
-    } catch (error) {
-      console.error('AJAX servers fetch failed:', error.message);
+      } catch (error) {
+        console.error(`AJAX servers fetch failed (${param}):`, error.message);
+      }
     }
   }
 
