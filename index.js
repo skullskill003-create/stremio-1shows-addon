@@ -310,6 +310,7 @@ async function scrapeStreams(type, slug) {
   const paths = CATALOG_PATHS[type] || [type];
   let html = null;
   let finalUrl = BASE_URL;
+  let pagePath = '';
 
   for (const path of paths) {
     const url = `${BASE_URL}/${path}/${slug}`;
@@ -319,6 +320,7 @@ async function scrapeStreams(type, slug) {
       const title = $('title').text().toLowerCase();
       if (!title.includes('404') && !title.includes('unavailable') && !title.includes('not found')) {
         finalUrl = url;
+        pagePath = path;
         break;
       }
       html = null;
@@ -328,7 +330,6 @@ async function scrapeStreams(type, slug) {
   }
 
   if (!html) {
-    // Return fallback stream to the main site
     return [{
       title: 'Open in 1Shows.watch',
       url: BASE_URL,
@@ -340,59 +341,102 @@ async function scrapeStreams(type, slug) {
 
   const streams = [];
 
-  // Look for video sources/iframes
-  $('iframe').each((i, el) => {
-    const src = $(el).attr('src') || $(el).attr('data-src');
-    if (src && (src.includes('embed') || src.includes('player') || src.includes('stream') || src.includes('video'))) {
-      streams.push({
-        title: '1Shows Player',
-        url: src.startsWith('http') ? src : (src.startsWith('//') ? 'https:' + src : BASE_URL + src),
-        behaviorHints: {
-          notWebReady: true,
+  // Extract token from watch_block or wrapper
+  const token = $('.watch_block').attr('data-token') ||
+                $('[data-token]').first().attr('data-token') ||
+                '';
+
+  // If token found, fetch servers via AJAX
+  if (token) {
+    try {
+      const ajaxUrl = `${BASE_URL}/ajax/ajax.php`;
+      const response = await axios.post(ajaxUrl, new URLSearchParams({ players: token }), {
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': USER_AGENT,
+          'X-Requested-With': 'XMLHttpRequest',
+          'Referer': finalUrl,
         },
+        timeout: 10000,
       });
+
+      const servers = Array.isArray(response.data) ? response.data : (response.data ? [response.data] : []);
+
+      servers.forEach((server, idx) => {
+        if (server.link) {
+          const name = server.name || `Server ${idx + 1}`;
+          streams.push({
+            title: name,
+            url: server.link,
+            behaviorHints: {
+              notWebReady: false, // These are embed URLs that can play in Stremio
+            },
+            subtitles: server.sub_info ? [{
+              url: server.sub_info,
+              lang: 'en',
+            }] : undefined,
+          });
+        }
+      });
+    } catch (error) {
+      console.error('AJAX servers fetch failed:', error.message);
     }
-  });
+  }
 
-  // Look for video sources in scripts
-  $('script').each((i, el) => {
-    const content = $(el).html() || '';
-    // Try to find m3u8, mp4, or embed URLs
-    const urls = content.match(/["'](https?:\/\/[^"']+\.(?:m3u8|mp4|mkv|webm)[^"']*)["']/g) || [];
-    urls.forEach(u => {
-      const cleanUrl = u.slice(1, -1);
-      if (!streams.some(s => s.url === cleanUrl)) {
+  // Fallback: Look for iframes in page
+  if (streams.length === 0) {
+    $('iframe').each((i, el) => {
+      const src = $(el).attr('src') || $(el).attr('data-src');
+      if (src && (src.includes('embed') || src.includes('player') || src.includes('stream') || src.includes('video'))) {
         streams.push({
-          title: 'Direct Stream',
-          url: cleanUrl,
-        });
-      }
-    });
-  });
-
-  // Look for data-src or data-video attributes
-  $('[data-src], [data-video], [data-embed]').each((i, el) => {
-    const src = $(el).attr('data-src') || $(el).attr('data-video') || $(el).attr('data-embed');
-    if (src && (src.includes('http') || src.includes('embed') || src.includes('player'))) {
-      const fullUrl = src.startsWith('http') ? src : (src.startsWith('//') ? 'https:' + src : BASE_URL + src);
-      if (!streams.some(s => s.url === fullUrl)) {
-        streams.push({
-          title: '1Shows Stream',
-          url: fullUrl,
+          title: '1Shows Player',
+          url: src.startsWith('http') ? src : (src.startsWith('//') ? 'https:' + src : BASE_URL + src),
           behaviorHints: { notWebReady: true },
         });
       }
-    }
-  });
+    });
+  }
 
-  // If no streams found, add the page itself as a fallback (opens in browser)
+  // Fallback: Look for video sources in scripts
+  if (streams.length === 0) {
+    $('script').each((i, el) => {
+      const content = $(el).html() || '';
+      const urls = content.match(/["'](https?:\/\/[^"']+\.(?:m3u8|mp4|mkv|webm)[^"']*)["']/g) || [];
+      urls.forEach(u => {
+        const cleanUrl = u.slice(1, -1);
+        if (!streams.some(s => s.url === cleanUrl)) {
+          streams.push({
+            title: 'Direct Stream',
+            url: cleanUrl,
+          });
+        }
+      });
+    });
+  }
+
+  // Fallback: data-src/video/embed attributes
+  if (streams.length === 0) {
+    $('[data-src], [data-video], [data-embed]').each((i, el) => {
+      const src = $(el).attr('data-src') || $(el).attr('data-video') || $(el).attr('data-embed');
+      if (src && (src.includes('http') || src.includes('embed') || src.includes('player'))) {
+        const fullUrl = src.startsWith('http') ? src : (src.startsWith('//') ? 'https:' + src : BASE_URL + src);
+        if (!streams.some(s => s.url === fullUrl)) {
+          streams.push({
+            title: '1Shows Stream',
+            url: fullUrl,
+            behaviorHints: { notWebReady: true },
+          });
+        }
+      }
+    });
+  }
+
+  // Final fallback: open in browser
   if (streams.length === 0) {
     streams.push({
       title: 'Open in 1Shows.watch',
       url: finalUrl,
-      behaviorHints: {
-        notWebReady: true,
-      },
+      behaviorHints: { notWebReady: true },
     });
   }
 
